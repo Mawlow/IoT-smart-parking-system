@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Register - Smart Parking{% endblock %}
+
+{% block extra_css %}
+<style>
+    body {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 0;
+    }
+    .auth-card {
+        background: #fff;
+        border-radius: 20px;
+        padding: 2.5rem;
+        width: 100%;
+        max-width: 480px;
+        box-shadow: 0 25px 50px rgba(0,0,0,0.15);
+    }
+    .auth-card .logo {
+        width: 64px; height: 64px;
+        background: linear-gradient(135deg, #4f46e5, #7c3aed);
+        border-radius: 16px;
+        display: flex; align-items: center; justify-content: center;
+        margin: 0 auto 1.5rem;
+        color: #fff; font-size: 1.8rem;
+    }
+    .form-control {
+        border-radius: 10px;
+        padding: 0.75rem 1rem;
+        border: 2px solid #e2e8f0;
+    }
+    .form-control:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+    }
+    .btn-register {
+        background: linear-gradient(135deg, #4f46e5, #7c3aed);
+        border: none; border-radius: 10px;
+        padding: 0.75rem;
+        font-weight: 600; font-size: 1rem;
+        width: 100%;
+    }
+    .btn-register:hover {
+        background: linear-gradient(135deg, #4338ca, #6d28d9);
+    }
+</style>
+{% endblock %}
+
+{% block layout %}
+<div class="auth-card">
+    <div class="logo"><i class="bi bi-car-front-fill"></i></div>
+    <h3 class="text-center fw-bold mb-1">Create Account</h3>
+    <p class="text-center text-muted mb-4">Register as a driver</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ category }} alert-dismissible fade show py-2">
+        {{ message }}
+        <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    <form method="POST">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label fw-semibold">Username *</label>
+                <input type="text" name="username" class="form-control" placeholder="Choose a username" required>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label fw-semibold">Email *</label>
+                <input type="email" name="email" class="form-control" placeholder="your@email.com" required>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label fw-semibold">Plate Number</label>
+                <input type="text" name="plate_number" class="form-control" placeholder="e.g., ABC-1234">
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label fw-semibold">Phone</label>
+                <input type="text" name="phone" class="form-control" placeholder="e.g., 09XX-XXX-XXXX">
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-semibold">Password *</label>
+            <input type="password" name="password" class="form-control" placeholder="Min 6 characters" required minlength="6">
+        </div>
+        <div class="mb-4">
+            <label class="form-label fw-semibold">Confirm Password *</label>
+            <input type="password" name="confirm_password" class="form-control" placeholder="Re-enter password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-register text-white mb-3">
+            <i class="bi bi-person-plus me-2"></i>Create Account
+        </button>
+    </form>
+
+    <p class="text-center mb-0">
+        <span class="text-muted">Already have an account?</span>
+        <a href="{{ url_for('auth.login') }}" class="fw-semibold text-decoration-none" style="color: var(--primary)">Sign in</a>
+    </p>
+</div>
+{% endblock %}

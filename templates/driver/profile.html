@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}My Profile - Smart Parking{% endblock %}
+
+{% block layout %}
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+    <div class="brand">
+        <h5><i class="bi bi-car-front-fill me-2"></i>SmartPark</h5>
+        <small>Driver Portal</small>
+    </div>
+    <ul class="nav flex-column mt-3">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.dashboard') }}"><i class="bi bi-grid-1x2-fill"></i>Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.my_reservations') }}"><i class="bi bi-calendar-check"></i>My Reservations</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.wallet') }}"><i class="bi bi-wallet2"></i>Wallet</a></li>
+        <li class="nav-item"><a class="nav-link active" href="{{ url_for('driver.profile') }}"><i class="bi bi-person-gear"></i>My Profile</a></li>
+        <li class="nav-item mt-4"><a class="nav-link text-danger" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-left"></i>Logout</a></li>
+    </ul>
+</nav>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div class="d-flex align-items-center">
+            <button class="hamburger me-3"><i class="bi bi-list"></i></button>
+            <h5 class="mb-0 fw-bold">My Profile</h5>
+        </div>
+        <span class="text-muted"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</span>
+    </div>
+
+    <div class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <!-- Profile Card -->
+                <div class="card-custom mb-4">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center mb-4">
+                            <div style="width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#7c3aed);display:flex;align-items:center;justify-content:center;color:#fff;font-size:2rem;font-weight:700">
+                                {{ user.username[0] | upper }}
+                            </div>
+                            <div class="ms-3">
+                                <h4 class="fw-bold mb-0">{{ user.username }}</h4>
+                                <span class="text-muted">{{ user.email }}</span><br>
+                                <small class="text-muted">Member since {{ user.created_at.strftime('%B %d, %Y') }}</small>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <div class="p-3 rounded" style="background:#f1f5f9">
+                                    <small class="text-muted d-block">Plate Number</small>
+                                    <span class="fw-semibold">{{ user.plate_number or 'Not set' }}</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="p-3 rounded" style="background:#f1f5f9">
+                                    <small class="text-muted d-block">Phone</small>
+                                    <span class="fw-semibold">{{ user.phone or 'Not set' }}</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="p-3 rounded" style="background:#d1fae5">
+                                    <small class="text-muted d-block">Wallet Balance</small>
+                                    <span class="fw-bold text-success">&#8369;{{ "%.2f"|format(user.wallet_balance) }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Edit Profile Form -->
+                <div class="card-custom">
+                    <div class="card-header">
+                        <i class="bi bi-pencil-square me-2"></i>Edit Profile
+                    </div>
+                    <div class="card-body p-4">
+                        <form method="POST" action="{{ url_for('driver.edit_profile') }}">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Username</label>
+                                <input type="text" class="form-control" value="{{ user.username }}" disabled>
+                                <small class="text-muted">Username cannot be changed.</small>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Email *</label>
+                                <input type="email" name="email" class="form-control" value="{{ user.email }}" required>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-semibold">Plate Number</label>
+                                    <input type="text" name="plate_number" class="form-control" value="{{ user.plate_number or '' }}" placeholder="e.g., ABC-1234">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-semibold">Phone</label>
+                                    <input type="text" name="phone" class="form-control" value="{{ user.phone or '' }}" placeholder="e.g., 09XX-XXX-XXXX">
+                                </div>
+                            </div>
+
+                            <hr class="my-4">
+                            <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock me-2"></i>Change Password</h6>
+                            <small class="text-muted d-block mb-3">Leave blank to keep your current password.</small>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Current Password</label>
+                                <input type="password" name="current_password" class="form-control" placeholder="Enter current password">
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-semibold">New Password</label>
+                                    <input type="password" name="new_password" class="form-control" placeholder="Min 6 characters" minlength="6">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-semibold">Confirm New Password</label>
+                                    <input type="password" name="confirm_password" class="form-control" placeholder="Re-enter new password">
+                                </div>
+                            </div>
+
+                            <div class="d-flex gap-2 mt-2">
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="bi bi-check-lg me-1"></i>Save Changes
+                                </button>
+                                <a href="{{ url_for('driver.profile') }}" class="btn btn-outline-secondary">Cancel</a>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

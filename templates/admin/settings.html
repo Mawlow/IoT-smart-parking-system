@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Settings - Smart Parking{% endblock %}
+
+{% block extra_css %}
+<style>
+    .device-card {
+        border-radius: 12px;
+        border: 2px solid #e2e8f0;
+        transition: all 0.3s;
+    }
+    .device-card.online { border-color: var(--success); }
+    .device-card.offline { border-color: var(--danger); }
+    .status-dot {
+        width: 12px; height: 12px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .status-dot.online { background: var(--success); animation: pulse 2s infinite; }
+    .status-dot.offline { background: var(--danger); }
+</style>
+{% endblock %}
+
+{% block layout %}
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+    <div class="brand">
+        <h5><i class="bi bi-car-front-fill me-2"></i>SmartPark</h5>
+        <small>Admin Panel</small>
+    </div>
+    <ul class="nav flex-column mt-3">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-grid-1x2-fill"></i>Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.establishments') }}"><i class="bi bi-building"></i>Establishments</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.reservations') }}"><i class="bi bi-calendar-check"></i>Reservations</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.users') }}"><i class="bi bi-people"></i>Users</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i>System Logs</a></li>
+        <li class="nav-item"><a class="nav-link active" href="{{ url_for('admin.settings') }}"><i class="bi bi-gear"></i>Settings</a></li>
+        <li class="nav-item mt-4"><a class="nav-link text-danger" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-left"></i>Logout</a></li>
+    </ul>
+</nav>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div class="d-flex align-items-center">
+            <button class="hamburger me-3"><i class="bi bi-list"></i></button>
+            <h5 class="mb-0 fw-bold">ESP32 Device Settings</h5>
+        </div>
+        <span class="text-muted"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</span>
+    </div>
+
+    <div class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <div class="alert alert-info mb-4">
+            <i class="bi bi-info-circle me-2"></i>
+            Configure the IP addresses of each ESP32 controller. The system uses <strong>2 ESP32 devices</strong>,
+            each managing 2 parking establishments. Enter the IP assigned by your Wi-Fi router.
+        </div>
+
+        <div class="card-custom mb-4">
+            <div class="card-header">
+                <i class="bi bi-qr-code-scan me-2"></i>QR Scanner Defaults
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('admin.update_scanner_settings') }}">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold">Establishment ID</label>
+                            <input type="number" min="1" name="scanner_establishment_id" class="form-control" value="{{ scanner_establishment_id }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Gate Mode</label>
+                            <select name="scanner_gate_mode" class="form-select" required>
+                                <option value="entrance" {% if scanner_gate_mode == 'entrance' %}selected{% endif %}>Entrance</option>
+                                <option value="exit" {% if scanner_gate_mode == 'exit' %}selected{% endif %}>Exit</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-primary w-100" type="submit">
+                                <i class="bi bi-save me-1"></i>Save
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            {% for device in devices %}
+            <div class="col-lg-6">
+                <div class="device-card card-custom {{ 'online' if device.is_online else 'offline' }}">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="status-dot {{ 'online' if device.is_online else 'offline' }}"></span>
+                            <strong>{{ device.name }}</strong>
+                        </div>
+                        <span class="badge bg-{{ 'success' if device.is_online else 'danger' }}">
+                            {{ 'ONLINE' if device.is_online else 'OFFLINE' }}
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted mb-2">
+                            <i class="bi bi-info-circle me-1"></i>{{ device.description }}
+                        </p>
+
+                        <!-- Managed Establishments -->
+                        <div class="mb-3">
+                            <small class="fw-semibold text-muted d-block mb-1">MANAGES:</small>
+                            {% for name in device.establishment_names %}
+                            <span class="badge bg-primary me-1">{{ name }}</span>
+                            {% endfor %}
+                        </div>
+
+                        <!-- Last Seen -->
+                        <div class="mb-3">
+                            <small class="text-muted">
+                                <i class="bi bi-clock me-1"></i>Last seen:
+                                {% if device.last_seen %}
+                                {{ device.last_seen.strftime('%b %d, %Y at %I:%M:%S %p') }}
+                                {% else %}
+                                Never connected
+                                {% endif %}
+                            </small>
+                        </div>
+
+                        <!-- Current IP -->
+                        <div class="mb-3 p-3 rounded" style="background:#f8fafc">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <small class="text-muted d-block">Current IP Address</small>
+                                    {% if device.ip_address %}
+                                    <code class="fs-5">{{ device.ip_address }}</code>
+                                    {% else %}
+                                    <span class="text-muted fst-italic">Not configured</span>
+                                    {% endif %}
+                                </div>
+                                {% if device.ip_address %}
+                                <form method="POST" action="{{ url_for('admin.ping_device', device_id=device.id) }}">
+                                    <button class="btn btn-sm btn-outline-primary" type="submit">
+                                        <i class="bi bi-broadcast me-1"></i>Ping
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Update IP Form -->
+                        <form method="POST" action="{{ url_for('admin.update_device_ip', device_id=device.id) }}">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-globe"></i></span>
+                                <input type="text" name="ip_address" class="form-control"
+                                       placeholder="e.g., 192.168.1.101"
+                                       value="{{ device.ip_address or '' }}"
+                                       pattern="^(\d{1,3}\.){3}\d{1,3}$"
+                                       title="Enter a valid IP address (e.g., 192.168.1.101)">
+                                <button class="btn btn-primary" type="submit">
+                                    <i class="bi bi-check-lg me-1"></i>Save IP
+                                </button>
+                            </div>
+                            <small class="text-muted">
+                                Enter the IP assigned to this ESP32 by your Wi-Fi router.
+                            </small>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Connection Guide -->
+        <div class="card-custom mt-4">
+            <div class="card-header"><i class="bi bi-book me-2"></i>How to Find ESP32 IP Address</div>
+            <div class="card-body">
+                <ol class="mb-0">
+                    <li class="mb-2">Connect the ESP32 to the same Wi-Fi network as this server.</li>
+                    <li class="mb-2">Open <strong>Thonny IDE</strong> and check the serial console output. The ESP32 prints its IP on boot:
+                        <code class="d-block mt-1 p-2 bg-dark text-light rounded">[WiFi] Connected! IP: 192.168.1.xxx</code>
+                    </li>
+                    <li class="mb-2">Enter that IP address in the field above for the corresponding device.</li>
+                    <li class="mb-2">Click <strong>Ping</strong> to verify the connection.</li>
+                    <li>The status indicator will turn <span class="text-success fw-bold">green</span> when the device is online and sending heartbeats.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const socket = io();
+    socket.on('device_status', function(data) {
+        location.reload();
+    });
+    // Auto-refresh every 15 seconds to update online status
+    setInterval(() => { location.reload(); }, 15000);
+</script>
+{% endblock %}

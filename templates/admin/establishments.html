@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Establishments - Smart Parking{% endblock %}
+
+{% block layout %}
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+    <div class="brand">
+        <h5><i class="bi bi-car-front-fill me-2"></i>SmartPark</h5>
+        <small>Admin Panel</small>
+    </div>
+    <ul class="nav flex-column mt-3">
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin.dashboard') }}">
+                <i class="bi bi-grid-1x2-fill"></i>Dashboard
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link active" href="{{ url_for('admin.establishments') }}">
+                <i class="bi bi-building"></i>Establishments
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin.reservations') }}">
+                <i class="bi bi-calendar-check"></i>Reservations
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin.users') }}">
+                <i class="bi bi-people"></i>Users
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin.logs') }}">
+                <i class="bi bi-journal-text"></i>System Logs
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin.settings') }}">
+                <i class="bi bi-gear"></i>Settings
+            </a>
+        </li>
+        <li class="nav-item mt-4">
+            <a class="nav-link text-danger" href="{{ url_for('auth.logout') }}">
+                <i class="bi bi-box-arrow-left"></i>Logout
+            </a>
+        </li>
+    </ul>
+</nav>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div class="d-flex align-items-center">
+            <button class="hamburger me-3"><i class="bi bi-list"></i></button>
+            <h5 class="mb-0 fw-bold">Establishments</h5>
+        </div>
+        <span class="text-muted"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</span>
+    </div>
+
+    <div class="page-content">
+        <div class="row g-4">
+            {% for est in establishments %}
+            <div class="col-lg-6">
+                <div class="card-custom h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="bi bi-{% if est.type == 'building' %}building{% else %}signpost-split{% endif %} me-2"></i>
+                            {{ est.name }}
+                        </div>
+                        <span class="badge bg-{% if est.type == 'building' %}primary{% else %}info{% endif %}">{{ est.type | capitalize }}</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ est.location }}</p>
+                        <p class="text-muted"><i class="bi bi-cpu me-1"></i>Device: <code>{{ est.esp_device_id }}</code></p>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <div class="text-center p-2 rounded" style="background:#d1fae5">
+                                    <div class="fw-bold text-success">{{ est.available_count|int }}</div>
+                                    <small class="text-muted">Available</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-center p-2 rounded" style="background:#fef3c7">
+                                    <div class="fw-bold" style="color:#f59e0b">{{ est.reserved_count|int }}</div>
+                                    <small class="text-muted">Reserved</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-center p-2 rounded" style="background:#fee2e2">
+                                    <div class="fw-bold text-danger">{{ est.occupied_count|int }}</div>
+                                    <small class="text-muted">Occupied</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <a href="{{ url_for('admin.establishment_detail', est_id=est.id) }}" class="btn btn-primary btn-sm w-100">
+                            <i class="bi bi-eye me-1"></i>View Details
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

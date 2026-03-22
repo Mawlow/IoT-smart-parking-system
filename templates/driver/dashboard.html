@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Smart Parking{% endblock %}
+
+{% block layout %}
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+    <div class="brand">
+        <h5><i class="bi bi-car-front-fill me-2"></i>SmartPark</h5>
+        <small>Driver Portal</small>
+    </div>
+    <ul class="nav flex-column mt-3">
+        <li class="nav-item">
+            <a class="nav-link active" href="{{ url_for('driver.dashboard') }}">
+                <i class="bi bi-grid-1x2-fill"></i>Dashboard
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('driver.my_reservations') }}">
+                <i class="bi bi-calendar-check"></i>My Reservations
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('driver.wallet') }}">
+                <i class="bi bi-wallet2"></i>Wallet
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('driver.profile') }}">
+                <i class="bi bi-person-gear"></i>My Profile
+            </a>
+        </li>
+        <li class="nav-item mt-4">
+            <a class="nav-link text-danger" href="{{ url_for('auth.logout') }}">
+                <i class="bi bi-box-arrow-left"></i>Logout
+            </a>
+        </li>
+    </ul>
+</nav>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div class="d-flex align-items-center">
+            <button class="hamburger me-3"><i class="bi bi-list"></i></button>
+            <h5 class="mb-0 fw-bold">Dashboard</h5>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <a href="{{ url_for('driver.wallet') }}" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-wallet2 me-1"></i>&#8369;{{ "%.2f"|format(wallet_balance) }}
+            </a>
+            <span class="text-muted"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</span>
+        </div>
+    </div>
+
+    <div class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <!-- Stats -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="stat-label">Wallet Balance</div>
+                            <div class="stat-value text-success">&#8369;{{ "%.2f"|format(wallet_balance) }}</div>
+                        </div>
+                        <div class="stat-icon" style="background:#d1fae5;color:#10b981">
+                            <i class="bi bi-wallet2"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="stat-label">Active Reservations</div>
+                            <div class="stat-value" style="color:var(--primary)">{{ active_count }}</div>
+                        </div>
+                        <div class="stat-icon" style="background:#ede9fe;color:#7c3aed">
+                            <i class="bi bi-bookmark-check"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="stat-label">Total Bookings</div>
+                            <div class="stat-value">{{ reservations|length }}</div>
+                        </div>
+                        <div class="stat-icon" style="background:#fef3c7;color:#f59e0b">
+                            <i class="bi bi-calendar-range"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Parking Areas -->
+        <h5 class="fw-bold mb-3"><i class="bi bi-building me-2"></i>Available Parking Areas</h5>
+        <div class="row g-4 mb-4">
+            {% for est in establishments %}
+            <div class="col-lg-6 col-xl-3">
+                <div class="card-custom h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-1">{{ est.name }}</h6>
+                                <small class="text-muted">
+                                    <i class="bi bi-geo-alt me-1"></i>{{ est.location }}
+                                </small>
+                            </div>
+                            <span class="badge bg-{% if est.type == 'building' %}primary{% else %}info{% endif %}">
+                                <i class="bi bi-{% if est.type == 'building' %}building{% else %}signpost-split{% endif %}"></i>
+                            </span>
+                        </div>
+
+                        <div class="d-flex gap-2 mb-3">
+                            <div class="flex-fill text-center p-2 rounded" style="background:#d1fae5">
+                                <div class="fw-bold text-success">{{ est.available_count|int }}</div>
+                                <small class="text-muted" style="font-size:0.7rem">OPEN</small>
+                            </div>
+                            <div class="flex-fill text-center p-2 rounded" style="background:#fef3c7">
+                                <div class="fw-bold" style="color:#f59e0b">{{ est.reserved_count|int }}</div>
+                                <small class="text-muted" style="font-size:0.7rem">RESERVED</small>
+                            </div>
+                            <div class="flex-fill text-center p-2 rounded" style="background:#fee2e2">
+                                <div class="fw-bold text-danger">{{ est.occupied_count|int }}</div>
+                                <small class="text-muted" style="font-size:0.7rem">FULL</small>
+                            </div>
+                        </div>
+
+                        <a href="{{ url_for('driver.view_parking', est_id=est.id) }}"
+                           class="btn btn-primary btn-sm w-100 {% if est.available_count|int == 0 %}disabled{% endif %}">
+                            {% if est.available_count|int > 0 %}
+                            <i class="bi bi-arrow-right-circle me-1"></i>Reserve a Slot
+                            {% else %}
+                            <i class="bi bi-x-circle me-1"></i>Fully Occupied
+                            {% endif %}
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Recent Reservations -->
+        {% if reservations %}
+        <div class="card-custom">
+            <div class="card-header">
+                <i class="bi bi-clock-history me-2"></i>Recent Reservations
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Code</th>
+                                <th>Establishment</th>
+                                <th>Slot</th>
+                                <th>Status</th>
+                                <th>Date</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for res in reservations[:5] %}
+                            <tr>
+                                <td><code>{{ res.reservation_code }}</code></td>
+                                <td>{{ res.establishment_name }}</td>
+                                <td><span class="badge bg-dark">P{{ res.slot_number }}</span></td>
+                                <td><span class="badge badge-{{ res.status }}">{{ res.status | capitalize }}</span></td>
+                                <td>{{ res.reserved_at.strftime('%b %d, %H:%M') }}</td>
+                                <td>
+                                    <a href="{{ url_for('driver.reservation_detail', res_id=res.id) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const socket = io();
+    socket.on('slot_update', function(data) {
+        setTimeout(() => location.reload(), 2000);
+    });
+</script>
+{% endblock %}

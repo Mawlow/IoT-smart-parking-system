@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ establishment.name }} - Smart Parking{% endblock %}
+
+{% block layout %}
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+    <div class="brand">
+        <h5><i class="bi bi-car-front-fill me-2"></i>SmartPark</h5>
+        <small>Driver Portal</small>
+    </div>
+    <ul class="nav flex-column mt-3">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.dashboard') }}"><i class="bi bi-grid-1x2-fill"></i>Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.my_reservations') }}"><i class="bi bi-calendar-check"></i>My Reservations</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.wallet') }}"><i class="bi bi-wallet2"></i>Wallet</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('driver.profile') }}"><i class="bi bi-person-gear"></i>My Profile</a></li>
+        <li class="nav-item mt-4"><a class="nav-link text-danger" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-left"></i>Logout</a></li>
+    </ul>
+</nav>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div class="d-flex align-items-center">
+            <button class="hamburger me-3"><i class="bi bi-list"></i></button>
+            <a href="{{ url_for('driver.dashboard') }}" class="btn btn-sm btn-outline-secondary me-3"><i class="bi bi-arrow-left"></i></a>
+            <h5 class="mb-0 fw-bold">{{ establishment.name }}</h5>
+        </div>
+        <span class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ establishment.location }}</span>
+    </div>
+
+    <div class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle me-2"></i>
+            Reservation cost: <strong>&#8369;{{ "%.2f"|format(reservation_cost) }}</strong> per slot.
+            Select an available slot to reserve it.
+        </div>
+
+        <div class="row g-4">
+            {% for slot in slots %}
+            <div class="col-lg-3 col-md-6">
+                <div class="card-custom">
+                    <div class="card-body text-center">
+                        <div class="slot-card {{ slot.status }} mb-3" id="slot-{{ slot.id }}">
+                            <i class="bi bi-{% if slot.status == 'available' %}check-circle{% elif slot.status == 'reserved' %}bookmark-check{% else %}car-front{% endif %}"
+                               style="font-size: 2rem; display:block; margin-bottom:0.5rem;
+                                      color: {% if slot.status == 'available' %}var(--success){% elif slot.status == 'reserved' %}var(--warning){% else %}var(--danger){% endif %}"></i>
+                            <div class="slot-number">P{{ slot.slot_number }}</div>
+                            <div class="slot-status text-{{ 'success' if slot.status == 'available' else 'warning' if slot.status == 'reserved' else 'danger' }}">
+                                {{ slot.status | upper }}
+                            </div>
+                        </div>
+
+                        {% if slot.status == 'available' %}
+                        <form method="POST" action="{{ url_for('driver.reserve_slot', slot_id=slot.id) }}"
+                              onsubmit="return confirm('Reserve Slot P{{ slot.slot_number }} for ₱{{ '%.2f'|format(reservation_cost) }}?')">
+                            <button class="btn btn-success btn-sm w-100">
+                                <i class="bi bi-bookmark-plus me-1"></i>Reserve (&#8369;{{ "%.2f"|format(reservation_cost) }})
+                            </button>
+                        </form>
+                        {% elif slot.status == 'reserved' %}
+                        <button class="btn btn-warning btn-sm w-100" disabled>
+                            <i class="bi bi-lock me-1"></i>Reserved
+                        </button>
+                        {% else %}
+                        <button class="btn btn-danger btn-sm w-100" disabled>
+                            <i class="bi bi-car-front me-1"></i>Occupied
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Parking Layout Visualization -->
+        <div class="card-custom mt-4">
+            <div class="card-header"><i class="bi bi-layout-text-window me-2"></i>Parking Layout</div>
+            <div class="card-body">
+                <div class="d-flex justify-content-center align-items-center gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-1"><div style="width:16px;height:16px;background:#d1fae5;border:2px solid var(--success);border-radius:4px"></div><small>Available</small></div>
+                    <div class="d-flex align-items-center gap-1"><div style="width:16px;height:16px;background:#fef3c7;border:2px solid var(--warning);border-radius:4px"></div><small>Reserved</small></div>
+                    <div class="d-flex align-items-center gap-1"><div style="width:16px;height:16px;background:#fee2e2;border:2px solid var(--danger);border-radius:4px"></div><small>Occupied</small></div>
+                </div>
+                <div class="d-flex justify-content-center gap-3 flex-wrap">
+                    <div class="text-center p-3 rounded border" style="min-width:60px;background:#e2e8f0">
+                        <i class="bi bi-door-open d-block" style="font-size:1.5rem"></i>
+                        <small class="fw-bold">ENTRY</small>
+                    </div>
+                    {% for slot in slots %}
+                    <div class="text-center p-3 rounded border-2"
+                         style="min-width:60px;
+                                background:{% if slot.status == 'available' %}#d1fae5{% elif slot.status == 'reserved' %}#fef3c7{% else %}#fee2e2{% endif %};
+                                border: 2px solid {% if slot.status == 'available' %}var(--success){% elif slot.status == 'reserved' %}var(--warning){% else %}var(--danger){% endif %}">
+                        <i class="bi bi-{% if slot.status == 'occupied' %}car-front{% else %}p-square{% endif %} d-block" style="font-size:1.5rem"></i>
+                        <small class="fw-bold">P{{ slot.slot_number }}</small>
+                    </div>
+                    {% endfor %}
+                    <div class="text-center p-3 rounded border" style="min-width:60px;background:#e2e8f0">
+                        <i class="bi bi-door-closed d-block" style="font-size:1.5rem"></i>
+                        <small class="fw-bold">EXIT</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const socket = io();
+    socket.on('slot_update', function(data) {
+        if (data.establishment_id === {{ establishment.id }}) {
+            location.reload();
+        }
+    });
+</script>
+{% endblock %}

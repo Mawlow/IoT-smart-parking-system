@@ -1,0 +1,8 @@
+Flask>=3.0.0
+Flask-Login>=0.6.3
+Flask-MySQLdb>=2.0.0
+Flask-SocketIO>=5.3.6
+Werkzeug>=3.0.1
+qrcode[pil]>=7.4.2
+Pillow>=11.0.0
+mysqlclient>=2.2.6

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}{{ establishment.name }} - Smart Parking{% endblock %}
+
+{% block layout %}
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+    <div class="brand">
+        <h5><i class="bi bi-car-front-fill me-2"></i>SmartPark</h5>
+        <small>Admin Panel</small>
+    </div>
+    <ul class="nav flex-column mt-3">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-grid-1x2-fill"></i>Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link active" href="{{ url_for('admin.establishments') }}"><i class="bi bi-building"></i>Establishments</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.reservations') }}"><i class="bi bi-calendar-check"></i>Reservations</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.users') }}"><i class="bi bi-people"></i>Users</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.logs') }}"><i class="bi bi-journal-text"></i>System Logs</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.settings') }}"><i class="bi bi-gear"></i>Settings</a></li>
+        <li class="nav-item mt-4"><a class="nav-link text-danger" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-left"></i>Logout</a></li>
+    </ul>
+</nav>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div class="d-flex align-items-center">
+            <button class="hamburger me-3"><i class="bi bi-list"></i></button>
+            <a href="{{ url_for('admin.establishments') }}" class="btn btn-sm btn-outline-secondary me-3">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+            <h5 class="mb-0 fw-bold">{{ establishment.name }}</h5>
+        </div>
+        <span class="badge bg-success pulse"><i class="bi bi-circle-fill me-1" style="font-size:0.5rem"></i>Live</span>
+    </div>
+
+    <div class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        <div class="row g-4 mb-4">
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-label">Location</div>
+                    <div class="fw-semibold mt-1"><i class="bi bi-geo-alt me-1 text-primary"></i>{{ establishment.location }}</div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-label">Type</div>
+                    <div class="fw-semibold mt-1"><i class="bi bi-tag me-1 text-primary"></i>{{ establishment.type | capitalize }}</div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-label">ESP32 Device</div>
+                    <div class="fw-semibold mt-1"><code>{{ establishment.esp_device_id }}</code></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Establishment -->
+        <div class="card-custom mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-pencil-square me-2"></i>Edit Establishment</span>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#editForm">
+                    <i class="bi bi-pencil me-1"></i>Edit
+                </button>
+            </div>
+            <div class="collapse" id="editForm">
+                <div class="card-body">
+                    <form method="POST" action="{{ url_for('admin.edit_establishment', est_id=establishment.id) }}">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Name *</label>
+                                <input type="text" name="name" class="form-control" value="{{ establishment.name }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Location *</label>
+                                <input type="text" name="location" class="form-control" value="{{ establishment.location }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Type</label>
+                                <select name="type" class="form-select">
+                                    <option value="building" {% if establishment.type == 'building' %}selected{% endif %}>Building</option>
+                                    <option value="street" {% if establishment.type == 'street' %}selected{% endif %}>Street</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">ESP32 Device ID</label>
+                                <input type="text" name="esp_device_id" class="form-control" value="{{ establishment.esp_device_id or '' }}" placeholder="e.g., ESP32_BLDG_A">
+                            </div>
+                        </div>
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-check-lg me-1"></i>Save Changes
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#editForm">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <h5 class="fw-bold mb-3">Parking Slots</h5>
+        <div class="row g-4">
+            {% for slot in slots %}
+            <div class="col-lg-3 col-md-6">
+                <div class="card-custom">
+                    <div class="card-body text-center">
+                        <div class="slot-card {{ slot.status }} mb-3">
+                            <div class="slot-number">P{{ slot.slot_number }}</div>
+                            <div class="slot-status text-{{ 'success' if slot.status == 'available' else 'warning' if slot.status == 'reserved' else 'danger' }}">
+                                {{ slot.status | upper }}
+                            </div>
+                        </div>
+                        <div class="text-start">
+                            <small class="d-block text-muted">
+                                <i class="bi bi-broadcast me-1"></i>Sensor: <code>{{ slot.sensor_id }}</code>
+                            </small>
+                            <small class="d-block text-muted">
+                                <i class="bi bi-gear me-1"></i>Servo: <code>{{ slot.servo_id }}</code>
+                            </small>
+                            <small class="d-block mt-1">
+                                <i class="bi bi-car-front me-1"></i>Vehicle:
+                                {% if slot.vehicle_detected %}
+                                <span class="text-danger fw-semibold">Detected</span>
+                                {% else %}
+                                <span class="text-muted">None</span>
+                                {% endif %}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const socket = io();
+    socket.on('slot_update', function(data) {
+        if (data.establishment_id === {{ establishment.id }}) {
+            location.reload();
+        }
+    });
+</script>
+{% endblock %}
