@@ -615,6 +615,28 @@ class GateEvent:
 
 class Device:
     @staticmethod
+    def seed_four_controllers_cursor(cur):
+        """Ensure rows ``devices.id`` 1–4 exist (one ESP32 per establishment). Call with an open cursor; caller commits."""
+        cur.execute(
+            "DELETE FROM devices WHERE name IN ('ESP32 Unit 1', 'ESP32 Unit 2')"
+        )
+        for dev_id, name, desc, est in (
+            (1, "ESP32 Building A", "Building A only", "1"),
+            (2, "ESP32 Building B", "Building B only", "2"),
+            (3, "ESP32 Building C", "Building C only", "3"),
+            (4, "ESP32 Street", "Side Street parking only", "4"),
+        ):
+            cur.execute(
+                """INSERT INTO devices (id, name, description, establishments_managed)
+                   VALUES (%s, %s, %s, %s)
+                   ON DUPLICATE KEY UPDATE
+                     name = VALUES(name),
+                     description = VALUES(description),
+                     establishments_managed = VALUES(establishments_managed)""",
+                (dev_id, name, desc, est),
+            )
+
+    @staticmethod
     def get_all():
         from app import mysql
 
@@ -678,7 +700,7 @@ class Device:
 
     @staticmethod
     def ping(ip_address):
-        """Try to reach the ESP32 health endpoint."""
+        """Try to reach the ESP32 MicroPython health endpoint (HTTP GET path containing /ping, port 80)."""
         import urllib.request
         import urllib.error
 
@@ -711,6 +733,20 @@ class Device:
             dev_copy["establishment_ids"] = est_ids
             result.append(dev_copy)
         return result
+
+    @staticmethod
+    def get_for_establishment_id(establishment_id, devices_with_est=None):
+        """Return the device dict (with establishment_names) that manages this establishment, or None.
+
+        Pass ``devices_with_est`` from ``Device.get_with_establishments()`` when resolving many rows
+        to avoid repeated database work.
+        """
+        eid = int(establishment_id)
+        devs = devices_with_est if devices_with_est is not None else Device.get_with_establishments()
+        for d in devs:
+            if eid in d.get("establishment_ids", []):
+                return d
+        return None
 
 
 class SystemLog:

@@ -1,6 +1,6 @@
 /*
  * ESP32 Unit 2 — Building C + Street parking (Arduino / C++)
- * Mirrors hardware/esp32_unit2/main.py — pins and behavior aligned for instructor demo.
+ * Legacy 2-board ultrasonic layout (see hardware/arduino/README.md).
  *
  * Libraries: ArduinoJson (v6), ESP32Servo
  * Board: ESP32 (Espressif core)

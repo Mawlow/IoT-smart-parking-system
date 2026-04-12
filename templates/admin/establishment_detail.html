@@ -51,12 +51,28 @@
                 <div class="stat-card">
                     <div class="stat-label">Type</div>
                     <div class="fw-semibold mt-1"><i class="bi bi-tag me-1 text-primary"></i>{{ establishment.type | capitalize }}</div>
+                    {% if establishment.type == 'building' %}
+                    <div class="small text-muted mt-2">Slots: reed switches · Exit: HC-SR04</div>
+                    {% else %}
+                    <div class="small text-muted mt-2">Slots: reed switches · Four barrier servos</div>
+                    {% endif %}
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="stat-card">
-                    <div class="stat-label">ESP32 Device</div>
-                    <div class="fw-semibold mt-1"><code>{{ establishment.esp_device_id }}</code></div>
+                    <div class="stat-label">ESP32 controller</div>
+                    <div class="fw-semibold mt-1"><code>{{ establishment.esp_device_id or '—' }}</code></div>
+                    {% if linked_device %}
+                    <div class="small mt-2">
+                        <span class="text-muted">{{ linked_device.name }}</span><br>
+                        <code class="small">DEVICE_ID {{ linked_device.id }}</code>
+                        <span class="badge bg-{{ 'success' if linked_device.is_online else 'secondary' }} ms-1">{{ 'Online' if linked_device.is_online else 'Offline' }}</span>
+                        {% if linked_device.ip_address %}<div class="mt-1"><code>{{ linked_device.ip_address }}</code></div>{% endif %}
+                        <div class="mt-2"><a href="{{ url_for('admin.settings') }}" class="small">Configure IP in Settings</a></div>
+                    </div>
+                    {% else %}
+                    <div class="small text-muted mt-2">No device row manages this establishment id.</div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -89,8 +105,9 @@
                                 </select>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">ESP32 Device ID</label>
+                                <label class="form-label fw-semibold">ESP32 label (admin reference)</label>
                                 <input type="text" name="esp_device_id" class="form-control" value="{{ establishment.esp_device_id or '' }}" placeholder="e.g., ESP32_BLDG_A">
+                                <div class="form-text">Shown on dashboards; firmware uses <code>DEVICE_ID</code> in <code>main.py</code> (see Settings).</div>
                             </div>
                         </div>
                         <div class="d-flex gap-2 mt-3">
@@ -118,7 +135,7 @@
                         </div>
                         <div class="text-start">
                             <small class="d-block text-muted">
-                                <i class="bi bi-broadcast me-1"></i>Sensor: <code>{{ slot.sensor_id }}</code>
+                                <i class="bi bi-magnet me-1"></i>Slot input ID: <code>{{ slot.sensor_id }}</code>
                             </small>
                             <small class="d-block text-muted">
                                 <i class="bi bi-gear me-1"></i>Servo: <code>{{ slot.servo_id }}</code>

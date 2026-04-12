@@ -57,6 +57,10 @@ def ensure_db_columns(app):
                 """
             )
 
+            from models import Device
+
+            Device.seed_four_controllers_cursor(cur)
+
             mysql.connection.commit()
             cur.close()
     except Exception:

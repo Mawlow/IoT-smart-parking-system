@@ -6,7 +6,7 @@ If the serial log shows **`[Errno 113] ECONNABORTED`** or **`Get commands failed
 
 On the PC, run **`ipconfig`** and find **IPv4** on the same Wi‑Fi adapter (e.g. `192.168.1.xx`).
 
-Set **`SERVER_URL`** in `esp32_unit1/main.py` and `esp32_unit2/main.py` to:
+Set **`SERVER_URL`** in each board’s `main.py` (`esp32_building_a`, `esp32_building_b`, `esp32_building_c`, `esp32_street`) to:
 
 `http://THAT_IP:5000`
 

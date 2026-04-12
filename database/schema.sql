@@ -126,13 +126,12 @@ CREATE TABLE IF NOT EXISTS app_settings (
 INSERT INTO users (username, email, password_hash, role, wallet_balance) VALUES
 ('admin', 'admin@smartparking.com', 'scrypt:32768:8:1$salt$hash_placeholder', 'admin', 0.00);
 
--- 4 Establishments: 3 Buildings + 1 Street
--- esp_device_id groups them: Unit 1 handles A+B, Unit 2 handles C+Street
+-- 4 Establishments: 3 Buildings + 1 Street (one dedicated ESP32 each)
 INSERT INTO establishments (name, location, type, total_slots, esp_device_id) VALUES
-('Building A Parking', 'Main Street, Block A', 'building', 4, 'ESP32_UNIT_1'),
-('Building B Parking', 'Commerce Ave, Block B', 'building', 4, 'ESP32_UNIT_1'),
-('Building C Parking', 'Tech Park, Block C', 'building', 4, 'ESP32_UNIT_2'),
-('Side Street Parking', '5th Avenue Side Street', 'street', 4, 'ESP32_UNIT_2');
+('Building A Parking', 'Main Street, Block A', 'building', 4, 'ESP32_BLDG_A'),
+('Building B Parking', 'Commerce Ave, Block B', 'building', 4, 'ESP32_BLDG_B'),
+('Building C Parking', 'Tech Park, Block C', 'building', 4, 'ESP32_BLDG_C'),
+('Side Street Parking', '5th Avenue Side Street', 'street', 4, 'ESP32_STREET');
 
 -- 4 slots per establishment = 16 total slots
 INSERT INTO parking_slots (establishment_id, slot_number, status, sensor_id, servo_id) VALUES
@@ -157,10 +156,12 @@ INSERT INTO parking_slots (establishment_id, slot_number, status, sensor_id, ser
 (4, 3, 'available', 'STREET_SENS_3', 'STREET_SERVO_3'),
 (4, 4, 'available', 'STREET_SENS_4', 'STREET_SERVO_4');
 
--- 2 ESP32 Devices
-INSERT INTO devices (name, description, establishments_managed) VALUES
-('ESP32 Unit 1', 'Building A + Building B', '1,2'),
-('ESP32 Unit 2', 'Building C + Street Parking', '3,4');
+-- 4 ESP32 devices (id matches firmware DEVICE_ID)
+INSERT INTO devices (id, name, description, establishments_managed) VALUES
+(1, 'ESP32 Building A', 'Building A only', '1'),
+(2, 'ESP32 Building B', 'Building B only', '2'),
+(3, 'ESP32 Building C', 'Building C only', '3'),
+(4, 'ESP32 Street', 'Side Street parking only', '4');
 
 -- Scanner defaults
 INSERT INTO app_settings (`key`, `value`) VALUES

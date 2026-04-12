@@ -26,6 +26,9 @@ def dashboard():
     from app import mysql
 
     establishments = Establishment.get_with_slot_counts()
+    devices = Device.get_with_establishments()
+    for e in establishments:
+        e["controller"] = Device.get_for_establishment_id(e["id"], devices)
     active_reservations = Reservation.get_active()
     all_slots = ParkingSlot.get_all_with_establishment()
     cur = mysql.connection.cursor()
@@ -38,6 +41,7 @@ def dashboard():
         establishments=establishments,
         active_reservations=active_reservations,
         all_slots=all_slots,
+        devices=devices,
         scanner_establishment_id=int(scanner_config.get("scanner_establishment_id", "1")),
         scanner_gate_mode=scanner_config.get("scanner_gate_mode", "entrance"),
     )
@@ -48,6 +52,9 @@ def dashboard():
 @admin_required
 def establishments():
     establishments = Establishment.get_with_slot_counts()
+    devices = Device.get_with_establishments()
+    for e in establishments:
+        e["controller"] = Device.get_for_establishment_id(e["id"], devices)
     return render_template("admin/establishments.html", establishments=establishments)
 
 
@@ -60,10 +67,13 @@ def establishment_detail(est_id):
         flash("Establishment not found.", "danger")
         return redirect(url_for("admin.establishments"))
     slots = ParkingSlot.get_by_establishment(est_id)
+    _devices = Device.get_with_establishments()
+    linked_device = Device.get_for_establishment_id(est_id, _devices)
     return render_template(
         "admin/establishment_detail.html",
         establishment=establishment,
         slots=slots,
+        linked_device=linked_device,
     )
 
 
@@ -240,7 +250,15 @@ def logs():
 def settings():
     from app import mysql
 
-    devices = Device.get_with_establishments()
+    cur = mysql.connection.cursor()
+    Device.seed_four_controllers_cursor(cur)
+    mysql.connection.commit()
+    cur.close()
+
+    devices = sorted(
+        Device.get_with_establishments(),
+        key=lambda d: int(d["id"]),
+    )
     cur = mysql.connection.cursor()
     cur.execute("SELECT `key`, `value` FROM app_settings WHERE `key` IN ('scanner_establishment_id', 'scanner_gate_mode')")
     rows = cur.fetchall()

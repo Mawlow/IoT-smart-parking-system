@@ -1,128 +1,145 @@
-# Hardware Wiring Guide — 2 ESP32 Setup (Current Design)
+# Hardware Wiring Guide — 4 ESP32 (reeds + ultrasonic exit)
 
-This guide matches your latest requirement:
+**Quick pin reference:** [`WIRING_SUMMARY.md`](WIRING_SUMMARY.md) (reeds, HC-SR04 exit, servos on one page).
 
-- **Building A, Building B, Building C:** no slot servos, only entrance + exit gate servos
-- **Street Parking:** has 4 slot servos, no entrance gate, no exit gate
+Each **building** (A, B, C) has its **own ESP32**. **Street** parking has a **fourth** ESP32.
 
-## Network (ESP32 cannot reach Flask)
+**Sensors:**
+- **Slots (buildings + street):** **AB224** reed switches (one GPIO per slot).
+- **Exit lane (buildings A, B, C only):** **HC-SR04** ultrasonic — unchanged from classic gate logic; **Echo must be divided to 3.3 V** (see below).
 
-If you see **`ECONNABORTED`** in the serial log, see **`hardware/ESP32_NETWORK.md`** (PC IP, firewall, router isolation).
+**Network issues** (`ECONNABORTED`, cannot reach Flask): see [`ESP32_NETWORK.md`](ESP32_NETWORK.md).
 
-## Electrical Notes
+## Electrical notes
 
-1. SG90 servos need external 5V power.
-2. Connect ESP32 GND and external PSU GND together (common ground).
-3. Use a voltage divider for HC-SR04 Echo because Echo is 5V.
+1. **SG90 servos** need a **5 V** supply with enough current; do **not** power all servos from the ESP32 3.3 V / weak 5 V pin.
+2. **Common ground** between ESP32 GND, reed switch GND side, HC-SR04 GND, and servo PSU GND.
+3. **Reed wiring (default in firmware):** internal **pull-up** on the GPIO; run the second reed lead to **GND**. When the magnet pulls the contacts **closed**, the GPIO reads **LOW** → firmware treats that as “active”. If your mounting is inverted, set `REED_ACTIVE_LOW = False` in that board’s `main.py`.
 
-## HC-SR04 Wiring (each sensor)
+## AB224 reed switch (each slot — buildings and street)
+
+```
+ESP32 GPIO ────────┬──── one reed contact
+                   │
+                  [ Reed AB224 ]
+                   │
+GND ───────────────┴──── other reed contact
+```
+
+Use **one GPIO per reed** (no divider). Keep leads short to reduce noise.
+
+## HC-SR04 — exit lane only (buildings A, B, C)
+
+**Trig** can connect straight to the ESP32 GPIO (3.3 V logic is enough to trigger the module). **Echo is 5 V** on most modules — use a **voltage divider** so the ESP32 echo pin never sees 5 V.
 
 ```
 HC-SR04          ESP32
 ┌──────┐
 │ VCC  │──────── 5V
-│ Trig │──────── GPIO TRIG
-│ Echo │──[1kΩ]── GPIO ECHO
-│ GND  │──[2kΩ]── GND
+│ Trig │──────── GPIO 23 (EXIT_US_TRIG)
+│ Echo │──[1kΩ]── GPIO 34 (EXIT_US_ECHO)
+│      │──[2kΩ]── GND
+│ GND  │──────── GND
 └──────┘
 ```
 
-## SG90 Servo Wiring (each servo)
+GPIO **34** is input-only (fine for Echo). Pins **`EXIT_US_TRIG` / `EXIT_US_ECHO`** are set in each `esp32_building_*/main.py` if you need to move wires.
+
+## SG90 servo (each)
 
 ```
-SG90 Servo       ESP32 / PSU
-┌──────────┐
-│ Orange   │──── GPIO PWM (signal)
-│ Red      │──── +5V external PSU
-│ Brown    │──── GND (shared with ESP32)
-└──────────┘
+SG90           ESP32 / 5 V PSU
+Orange (SIG) ─── GPIO PWM
+Red (VCC)    ─── +5 V external PSU
+Brown (GND)  ─── GND (shared with ESP32)
 ```
 
-## ESP32 Unit 1 — Building A + Building B
+---
 
-### Sensor GPIOs
+## Shared pin plan (Buildings A, B, C)
 
-| Function        | Trig | Echo |
-|---                |---:|---:|
-| Building A Slot 1 | 2 | 36 (SP) |
-| Building A Slot 2 | 5 | 17 |
-| Building A Slot 3 | 16 | 19 |
-| Building A Slot 4 | 18 | 12 |
-| Building A Exit Sensor | 23 | 34 |
-| Building B Slot 1 | 13 | 27 |
-| Building B Slot 2 | 14 | 25 |
-| Building B Slot 3 | 15 | 32 |
-| Building B Slot 4 | 26 | 35 |
-| Building B Exit Sensor | 33 | 39 (SN) |
+The **same GPIO numbers** are used on each of the three building boards so you can duplicate the wiring; only the **firmware folder** and **`DEVICE_ID`** change.
 
-### Servo GPIOs
+### Reed switches — slots only (pull-up)
 
 | Function | GPIO |
-|---|---:|
-| Building A Entrance Gate | 21 |
-| Building A Exit Gate | 22 |
-| Building B Entrance Gate | 4 |
-| Building B Exit Gate | 0 |
+|----------|-----:|
+| Slot 1   | 32   |
+| Slot 2   | 33   |
+| Slot 3   | 27   |
+| Slot 4   | 14   |
 
-> **Note:** GPIO 36 is labeled **SP** and GPIO 39 is labeled **SN** on your board.
-> GPIO 0 has an internal pull-up — servo may twitch briefly at boot but will not affect boot mode.
-
-No slot servos for Building A and B.
-
-## ESP32 Unit 2 — Building C + Street Parking
-
-### Sensor GPIOs
-
-| Function | Trig | Echo |
-|---|---:|---:|
-| Building C Slot 1 | 2 | 36 (SP) |
-| Building C Slot 2 | 5 | 39 (SN) |
-| Building C Slot 3 | 16 | 19 |
-| Building C Slot 4 | 18 | 12 |
-| Building C Exit Sensor | 23 | 34 |
-| Street Slot 1 | 13 | 27 |
-| Street Slot 2 | 14 | 25 |
-| Street Slot 3 | 15 | 32 |
-| Street Slot 4 | 26 | 35 |
-
-Street has no exit sensor in current design.
-
-### Servo GPIOs
+### HC-SR04 — exit lane
 
 | Function | GPIO |
-|---|---:|
-| Building C Entrance Gate | 33 |
-| Building C Exit Gate | 0 |
-| Street Slot 1 Barrier | 4 |
-| Street Slot 2 Barrier | 17 |
-| Street Slot 3 Barrier | 21 |
-| Street Slot 4 Barrier | 22 |
+|----------|-----:|
+| Trig     | 23   |
+| Echo     | 34   (via 1kΩ / 2kΩ divider to GND) |
 
-> **Note:** GPIO 0 has an internal pull-up — servo may twitch briefly at boot but will not affect boot mode.
+### Gate servos (PWM)
 
-Street has no entrance/exit gate servos.
+| Function   | GPIO |
+|-----------|-----:|
+| Entrance  | 21   |
+| Exit      | 22   |
 
-#### If Street Slot 1 servo does not move (others work)
+**Firmware paths (Thonny):**
 
-1. **Serial log** — After uploading `esp32_unit2/main.py`, when the server sends `open`/`close` for Slot 1 you should see a line like `[STREET Slot1] servo -> open (GPIO 4)`. If you never see it, the app is not commanding Slot 1 (wrong establishment / reservation / API). If you see it but the horn does not move, it is **wiring, power, or servo**.
-2. **GPIO 4** is an ESP32 **strapping** pin; a bad level at boot can be flaky. Prefer a short signal wire and common GND; power the SG90 from **5 V**, not the ESP32 3.3 V pin.
-3. **Bench test** — Run `hardware/test_sensors_servos.py` on Unit 2 with `UNIT = 2`; the Street Slot 1 step exercises **GPIO 4** only for that servo.
-4. **Change pin in firmware** — In `esp32_unit2/main.py`, set `STREET_SERVO_1 = <new_gpio>` and move the **orange (signal)** wire to that pin (must not clash with trig/echo in this guide). Update this table to match.
+| Board      | Copy to device      |
+|-----------|---------------------|
+| Building A | `hardware/esp32_building_a/boot.py` → `/boot.py` |
+|            | `hardware/esp32_building_a/main.py` → `/main.py` |
+| Building B | `hardware/esp32_building_b/boot.py` → `/boot.py` |
+|            | `hardware/esp32_building_b/main.py` → `/main.py` |
+| Building C | `hardware/esp32_building_c/boot.py` → `/boot.py` |
+|            | `hardware/esp32_building_c/main.py` → `/main.py` |
 
-## Upload Files (Thonny)
+Set **`WIFI_SSID` / `WIFI_PASSWORD`** in each `boot.py`. Set **`SERVER_URL`** in each `main.py` to `http://<PC_LAN_IP>:5000`.
 
-### ESP32 Unit 1
-- `hardware/esp32_unit1/boot.py` -> `/boot.py`
-- `hardware/esp32_unit1/main.py` -> `/main.py`
+| Building | `DEVICE_ID` in `main.py` | DB `devices.id` |
+|----------|-------------------------:|----------------:|
+| A        | 1                        | 1               |
+| B        | 2                        | 2               |
+| C        | 3                        | 3               |
 
-### ESP32 Unit 2
-- `hardware/esp32_unit2/boot.py` -> `/boot.py`
-- `hardware/esp32_unit2/main.py` -> `/main.py`
+---
 
-### Bench test (optional)
-- `hardware/test_sensors_servos.py` — open in Thonny, set `UNIT = 1` or `2` at the top, then **Run** (F5). It measures each HC-SR04 several times, then moves each servo **close → open → close** in order. Does not need Wi‑Fi or the Flask server.
+## Street parking ESP32 (fourth board)
 
-### Arduino IDE (C++) — optional alternate firmware
-- See `hardware/arduino/README.md`
-- Sketches: `hardware/arduino/ESP32_Unit1_Parking/ESP32_Unit1_Parking.ino` and `ESP32_Unit2_Parking/ESP32_Unit2_Parking.ino` (same pins / logic as MicroPython; paste-friendly for class submission).
+### Reed switches (slots only)
 
+| Slot | GPIO |
+|-----|-----:|
+| 1    | 32   |
+| 2    | 33   |
+| 3    | 27   |
+| 4    | 14   |
+
+No exit ultrasonic in firmware (open lot — slot reeds only).
+
+### Slot barrier servos
+
+| Slot | GPIO |
+|-----|-----:|
+| 1    | 21   |
+| 2    | 22   |
+| 3    | 17   |
+| 4    | 16   |
+
+**Thonny:** `hardware/esp32_street/boot.py` and `hardware/esp32_street/main.py` → `/boot.py`, `/main.py`.
+
+- **`DEVICE_ID` = 4** (must match `devices` table).
+- **`ESTABLISHMENT_ID` = 4** (Side Street Parking).
+
+---
+
+## Bench test
+
+- **`hardware/test_one_reed.py`** — simplest check: **one GPIO**, one reed, and a magnet. Set `GPIO_PIN` at the top, Run in Thonny; watch the serial console when you move the magnet.
+- **`hardware/test_sensors_servos.py`** — set **`BOARD`** to `'A'`…`'C'` for **slot reeds + exit HC-SR04 + gate servos**; `'STREET'` for **reeds + four slot servos** only.
+
+---
+
+## Arduino IDE (optional)
+
+The sketches under `hardware/arduino/` still target the **older 2-board + ultrasonic** layout. For class submission or Arduino builds, port pin constants from the MicroPython `main.py` files above or use MicroPython as the reference firmware.

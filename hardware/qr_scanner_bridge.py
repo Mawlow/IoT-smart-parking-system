@@ -1,11 +1,12 @@
 """
 qr_scanner_bridge.py
-Runs on the computer connected to the USB QR Code Scanner.
-Reads QR codes from the scanner (acts as keyboard input) and
-sends them to the Flask server for verification.
+Runs on the PC connected to a USB QR scanner (keyboard wedge).
 
-The USB QR scanner typically emulates a keyboard — this script
-captures that input and sends HTTP requests to the server.
+Sends scanned codes to Flask ``/api/qr/verify``. Works with the current layout:
+four establishments, four ESP32s (MicroPython in ``hardware/esp32_building_*`` /
+``esp32_street``); gate / slot behavior is driven from the server after verify.
+
+The scanner emulates a keyboard — this script captures input and POSTs JSON.
 
 Usage:
     python qr_scanner_bridge.py
@@ -19,8 +20,9 @@ import time
 import sys
 
 SERVER_URL = "http://localhost:5000"
-ESTABLISHMENT_ID = 1  # Change per scanner location
-GATE_MODE = "exit"  # "entrance" or "exit"
+ESTABLISHMENT_ID = 1  # Change per scanner location (must match gate’s establishment)
+# Use "entrance" at the entry lane — otherwise the server never queues the entrance servo.
+GATE_MODE = "entrance"  # "entrance" | "exit"
 AUTO_FETCH_CONFIG = True  # Pull defaults from admin dashboard settings
 
 print("=" * 50)
@@ -55,6 +57,9 @@ def load_remote_config(silent=False):
             print("  [CONFIG] Loaded from server:")
             print(f"           Establishment ID: {ESTABLISHMENT_ID}")
             print(f"           Gate mode: {GATE_MODE}")
+            if str(GATE_MODE).lower() == "exit":
+                print("  [WARN] Gate mode is EXIT — entrance QR will NOT open the entry servo.")
+                print("         Set admin Settings → Gate Mode to Entrance, or set GATE_MODE = 'entrance' here.")
             print()
     except Exception as e:
         if not silent:

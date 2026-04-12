@@ -17,23 +17,20 @@ A complete IoT-based smart parking system prototype with web application, QR-bas
                                               └───────────────────────┘
 
         HTTP REST over Wi‑Fi (ESP32 ↔ PC running Flask)
-    ┌─────────────────────────────┬─────────────────────────────┐
-    ▼                             ▼                             │
-┌─────────────────┐       ┌─────────────────┐                   │
-│  ESP32 Unit 1   │       │  ESP32 Unit 2   │                   │
-│  Building A + B │       │  Building C +   │                   │
-│  HC-SR04 slots  │       │  Street Parking │                   │
-│  + exit sensors │       │  HC-SR04 slots  │                   │
-│  Gate servos    │       │  Bldg C gates;  │                   │
-│  (no slot srv)  │       │  Street barriers│                   │
-└─────────────────┘       └─────────────────┘                   │
-                                                                  │
+    ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐
+    ▼          ▼ ▼          ▼ ▼          ▼ ▼          ▼
+┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐
+│ ESP32  │ │ ESP32  │ │ ESP32  │ │ ESP32  │
+│ Bldg A │ │ Bldg B │ │ Bldg C │ │ Street │
+│ Reeds  │ │ Reeds  │ │ Reeds  │ │ Reeds  │
+│ + gates│ │ + gates│ │ + gates│ │+4 srv  │
+└────────┘ └────────┘ └────────┘ └────────┘
 ┌──────────────────┐  Serial / keyboard wedge                    │
 │  USB QR scanner  │ ──► qr_scanner_bridge.py ──► /api/qr/verify  │
 └──────────────────┘
 ```
 
-**Hardware layout (current design):** Buildings A, B, and C use **entrance + exit gate servos** only (no per-slot servos). **Street** uses **four slot barrier servos** and has no entrance/exit gates. Full pin tables and power notes are in [`hardware/WIRING_GUIDE.md`](hardware/WIRING_GUIDE.md).
+**Hardware layout:** **Four ESP32 boards** — one per establishment. **Slots** use **AB224 reed switches**; **building exit lanes** use **HC-SR04** ultrasonic (with Echo divided to 3.3 V). Buildings use **entrance + exit gate servos** only. **Street** uses **four slot barrier servos** and has no exit ultrasonic. Pin tables: [`hardware/WIRING_GUIDE.md`](hardware/WIRING_GUIDE.md).
 
 ## Features
 
@@ -54,10 +51,10 @@ A complete IoT-based smart parking system prototype with web application, QR-bas
 - Reservation history and management
 
 ### Hardware (IoT)
-- **2× ESP32** controllers (MicroPython): Unit 1 = Buildings A & B; Unit 2 = Building C & Street
-- Ultrasonic sensors (HC-SR04) for occupancy and exit detection
-- SG90 servos for building gates and street slot barriers
-- Polls Flask for gate/slot commands; reports sensor readings over Wi‑Fi
+- **4× ESP32** (MicroPython): Building A, Building B, Building C, and Street — **one board each**
+- **AB224 reed switches** on every slot; **HC-SR04** on each **building** exit lane only
+- **SG90** servos: gate motors on buildings; four barrier motors on street
+- Boards poll Flask for commands and POST occupancy updates over Wi‑Fi
 
 ## Tech Stack
 
@@ -66,7 +63,7 @@ A complete IoT-based smart parking system prototype with web application, QR-bas
 | Web Framework | Python Flask |
 | Database | MySQL (XAMPP) |
 | Real-time | Flask-SocketIO |
-| Hardware | ESP32 + MicroPython |
+| Hardware | 4× ESP32 + MicroPython, reeds (slots), HC-SR04 (building exits), servos |
 | QR Codes | qrcode library + USB scanner |
 | Frontend | Bootstrap 5, Bootstrap Icons |
 
@@ -91,13 +88,16 @@ IoT parking system/
 ├── database/schema.sql         # Reference schema (setup_db.py is authoritative for fresh install)
 │
 └── hardware/
-    ├── esp32_unit1/            # Building A + B — boot.py, main.py
-    ├── esp32_unit2/            # Building C + Street — boot.py, main.py
-    ├── WIRING_GUIDE.md         # Pinout, power, Thonny upload paths
-    ├── ESP32_NETWORK.md        # Fix ECONNABORTED / firewall / AP isolation
-    ├── test_sensors_servos.py  # Optional bench test (set UNIT = 1 or 2)
+    ├── esp32_building_a/       # Building A — boot.py, main.py
+    ├── esp32_building_b/       # Building B
+    ├── esp32_building_c/       # Building C
+    ├── esp32_street/           # Street parking
+    ├── WIRING_SUMMARY.md       # One-page reeds / ultrasonic / servo pin table
+    ├── WIRING_GUIDE.md         # Full wiring + bench tests + Thonny paths
+    ├── ESP32_NETWORK.md        # ECONNABORTED / firewall / AP isolation
+    ├── test_sensors_servos.py  # Bench test (set BOARD = 'A'…'STREET')
     ├── qr_scanner_bridge.py    # USB scanner → HTTP verify
-    └── arduino/                # Optional C++ sketches (see arduino/README.md)
+    └── arduino/                # Legacy 2-unit ultrasonic sketches (optional)
 ```
 
 ---
@@ -110,7 +110,7 @@ Follow these steps in order: **PC software and database first**, then **network*
 
 - **Python 3.8+**
 - **MySQL** (e.g. **XAMPP** with MySQL started)
-- **Two ESP32** boards flashed with **MicroPython**
+- **Four ESP32** boards flashed with **MicroPython**
 - **Thonny** (or another tool) to copy `boot.py` / `main.py` to each board
 - Optional: **USB QR scanner** (keyboard wedge) for entrance/exit lanes
 
@@ -151,7 +151,7 @@ This creates the `smart_parking` database, tables, and seed data including:
 
 - **Admin:** `admin` / `admin123`
 - **Demo driver:** `driver1` / `driver123`
-- Four establishments, 16 slots, and **two device rows** (IDs **1** and **2**) for the two ESP32 units
+- Four establishments, 16 slots, and **four device rows** (IDs **1–4**) matching one ESP32 each
 
 ### Step 4 — Run the web server
 
@@ -168,48 +168,31 @@ The app listens on **`0.0.0.0:5000`**, so other devices on the LAN can reach it.
 
 If boards cannot reach the server (`ECONNABORTED`, timeouts), see **[`hardware/ESP32_NETWORK.md`](hardware/ESP32_NETWORK.md)**. In short:
 
-1. Set **`SERVER_URL`** in both `hardware/esp32_unit1/main.py` and `hardware/esp32_unit2/main.py` to `http://<YOUR_PC_LAN_IP>:5000`.
+1. Set **`SERVER_URL`** in **each** board’s `main.py` under `hardware/esp32_building_*` and `hardware/esp32_street/` to `http://<YOUR_PC_LAN_IP>:5000`.
 2. Allow **inbound TCP 5000** on Windows Firewall (or allow Python) for **Private** networks.
 3. Disable **AP / client isolation** on the router if Wi‑Fi clients cannot talk to each other.
 
 ### Step 6 — Wire and power the hardware
 
-1. Read **[`hardware/WIRING_GUIDE.md`](hardware/WIRING_GUIDE.md)** for HC-SR04 dividers, **external 5 V for servos**, and **common ground** between ESP32 and the servo supply.
-2. Build **Unit 1** (Buildings A + B) and **Unit 2** (Building C + Street) per the guide’s GPIO tables.
+1. Read **[`hardware/WIRING_GUIDE.md`](hardware/WIRING_GUIDE.md)** for **AB224** slot wiring, **HC-SR04** exit wiring (Echo divider), **external 5 V for servos**, and **common ground**.
+2. Wire **four separate boards** per the guide (buildings share one pin map; street has its own servo pins).
 
-Optional: run **`hardware/test_sensors_servos.py`** in Thonny with `UNIT = 1` or `2` to exercise sensors and servos without Wi‑Fi or Flask.
+Optional: run **`hardware/test_sensors_servos.py`** in Thonny with **`BOARD = 'A'`**, `'B'`, `'C'`, or `'STREET'` on the matching hardware.
 
 ### Step 7 — Flash each ESP32 (Thonny)
 
-**ESP32 Unit 1 (Building A + B)**
+| Physical board | Copy to device | `DEVICE_ID` in `main.py` |
+|----------------|----------------|--------------------------|
+| Building A | `hardware/esp32_building_a/boot.py` → `/boot.py`<br>`hardware/esp32_building_a/main.py` → `/main.py` | **1** |
+| Building B | `hardware/esp32_building_b/*` | **2** |
+| Building C | `hardware/esp32_building_c/*` | **3** |
+| Street | `hardware/esp32_street/*` | **4** |
 
-| Copy from | To device |
-|-----------|-----------|
-| `hardware/esp32_unit1/boot.py` | `/boot.py` |
-| `hardware/esp32_unit1/main.py` | `/main.py` |
+In **every** `boot.py`, set `WIFI_SSID` and `WIFI_PASSWORD`. In **every** `main.py`, set **`SERVER_URL`** (Step 5). **`DEVICE_ID`** must match the **`devices`** table row (`setup_db.py` seeds ids **1–4**).
 
-**ESP32 Unit 2 (Building C + Street)**
+Reset all boards and watch the serial console for Wi‑Fi and HTTP activity.
 
-| Copy from | To device |
-|-----------|-----------|
-| `hardware/esp32_unit2/boot.py` | `/boot.py` |
-| `hardware/esp32_unit2/main.py` | `/main.py` |
-
-In **each** `boot.py`, set `WIFI_SSID` and `WIFI_PASSWORD` for your network.
-
-In **`esp32_unit1/main.py`:**
-
-- `SERVER_URL` — your Flask PC URL (Step 5).
-- `DEVICE_ID = 1` — must match the first seeded device in the `devices` table.
-
-In **`esp32_unit2/main.py`:**
-
-- Same `SERVER_URL`.
-- `DEVICE_ID = 2` — second device row.
-
-Reset both boards after saving. Check the serial console for Wi‑Fi connect messages and HTTP polling.
-
-**Alternative firmware:** C++ sketches and notes are under [`hardware/arduino/README.md`](hardware/arduino/README.md).
+**Arduino:** older **2-unit** sketches remain under [`hardware/arduino/README.md`](hardware/arduino/README.md); MicroPython in `esp32_building_*` / `esp32_street` is the reference for the current **4-board** design (reeds + building exit ultrasonic).
 
 ### Step 8 — QR scanner bridge (optional)
 
@@ -232,7 +215,7 @@ Use one bridge process (or one configured scanner PC) per lane as needed.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/slot/update` | Update slot sensor reading (from ESP32) |
+| POST | `/api/slot/update` | Update slot occupancy from ESP32 (reed / legacy sensor id) |
 | GET | `/api/slots` | Get all slot statuses |
 | GET | `/api/slots/<est_id>` | Get slots for specific establishment |
 | POST | `/api/qr/verify` | Verify QR code at entrance gate |
@@ -262,8 +245,8 @@ Pin assignments and electrical notes are maintained in **[`hardware/WIRING_GUIDE
 4. **QR code generated** with a unique reservation code.
 5. **At a building entrance**, driver scans QR → entrance gate opens (where configured).
 6. **Reserved slot** is tracked in software; **building** areas use gate servos only, **street** uses **slot barrier** servos when the server commands them.
-7. **Ultrasonic sensors** report distance → slot can show **occupied** when a vehicle is detected.
-8. **Exit sensor / flow** can trigger **exit gate** behavior for buildings that have exit hardware.
+7. **Reed switches** report slot state → slot can show **occupied** when the contact closes (magnet present).
+8. **Exit ultrasonic** on buildings detects a vehicle in the exit beam and can trigger **exit gate** behavior (see firmware distance thresholds).
 9. **Reservation** completes when the session ends (per app logic).
 
 ## License

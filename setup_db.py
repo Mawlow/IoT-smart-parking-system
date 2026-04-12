@@ -192,21 +192,26 @@ def setup():
         """
     )
 
-    # Establishments (esp_device_id links to the device handling it)
+    # Establishments — one dedicated ESP32 each (esp_device_id is a label for admins)
     establishments = [
-        ("Building A Parking", "Main Street, Block A", "building", "ESP32_UNIT_1"),
-        ("Building B Parking", "Commerce Ave, Block B", "building", "ESP32_UNIT_1"),
-        ("Building C Parking", "Tech Park, Block C", "building", "ESP32_UNIT_2"),
-        ("Side Street Parking", "5th Avenue Side Street", "street", "ESP32_UNIT_2"),
+        ("Building A Parking", "Main Street, Block A", "building", "ESP32_BLDG_A"),
+        ("Building B Parking", "Commerce Ave, Block B", "building", "ESP32_BLDG_B"),
+        ("Building C Parking", "Tech Park, Block C", "building", "ESP32_BLDG_C"),
+        ("Side Street Parking", "5th Avenue Side Street", "street", "ESP32_STREET"),
     ]
 
-    for name, location, est_type, device_id in establishments:
+    for name, location, est_type, esp_label in establishments:
         cur.execute("SELECT id FROM establishments WHERE name = %s", (name,))
         if not cur.fetchone():
             cur.execute(
                 """INSERT INTO establishments (name, location, type, total_slots, esp_device_id)
                    VALUES (%s, %s, %s, 4, %s)""",
-                (name, location, est_type, device_id),
+                (name, location, est_type, esp_label),
+            )
+        else:
+            cur.execute(
+                """UPDATE establishments SET esp_device_id = %s WHERE name = %s""",
+                (esp_label, name),
             )
 
     # Parking slots (4 per establishment)
@@ -239,19 +244,28 @@ def setup():
         WHERE d1.id > d2.id AND d1.name = d2.name
     """)
 
-    # ESP32 Devices (2 devices, each handling 2 establishments)
+    # Legacy 2-board layout
+    cur.execute(
+        "DELETE FROM devices WHERE name IN ('ESP32 Unit 1', 'ESP32 Unit 2')"
+    )
+
+    # One ESP32 per establishment — firmware DEVICE_ID must match devices.id (1–4)
     devices = [
-        ("ESP32 Unit 1", "Building A + Building B", "1,2"),
-        ("ESP32 Unit 2", "Building C + Street Parking", "3,4"),
+        (1, "ESP32 Building A", "Building A only", "1"),
+        (2, "ESP32 Building B", "Building B only", "2"),
+        (3, "ESP32 Building C", "Building C only", "3"),
+        (4, "ESP32 Street", "Side Street parking only", "4"),
     ]
-    for dev_name, desc, est_ids in devices:
-        cur.execute("SELECT id FROM devices WHERE name = %s", (dev_name,))
-        if not cur.fetchone():
-            cur.execute(
-                """INSERT INTO devices (name, description, establishments_managed)
-                   VALUES (%s, %s, %s)""",
-                (dev_name, desc, est_ids),
-            )
+    for dev_id, dev_name, desc, est_ids in devices:
+        cur.execute(
+            """INSERT INTO devices (id, name, description, establishments_managed)
+               VALUES (%s, %s, %s, %s)
+               ON DUPLICATE KEY UPDATE
+                 name = VALUES(name),
+                 description = VALUES(description),
+                 establishments_managed = VALUES(establishments_managed)""",
+            (dev_id, dev_name, desc, est_ids),
+        )
 
     # QR scanner default config
     cur.execute(
@@ -262,7 +276,7 @@ def setup():
     )
 
     conn.commit()
-    print("  Seed data inserted (4 establishments, 16 slots, 2 ESP32 devices).")
+    print("  Seed data inserted (4 establishments, 16 slots, 4 ESP32 devices).")
 
     print("\n[4/4] Verifying setup...")
     cur.execute("SELECT COUNT(*) FROM users")

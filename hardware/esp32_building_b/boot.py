@@ -1,7 +1,6 @@
 """
-boot.py - ESP32 Unit 1 (Building A + Building B)
-Connects to Wi-Fi on startup.
-Upload this to ESP32 Unit 1 via Thonny IDE.
+boot.py — ESP32 Building B (MicroPython)
+Upload to the ESP32 that serves Building B only.
 """
 
 import network
@@ -19,18 +18,17 @@ def connect_wifi():
         print("[WiFi] Already connected:", wlan.ifconfig())
         return wlan
 
-    print(f"[WiFi] Connecting to {WIFI_SSID}...")
+    print("[WiFi] Connecting to {}...".format(WIFI_SSID))
     wlan.connect(WIFI_SSID, WIFI_PASSWORD)
 
     timeout = 20
     while not wlan.isconnected() and timeout > 0:
         time.sleep(1)
         timeout -= 1
-        print(f"[WiFi] Waiting... ({20 - timeout}s)")
+        print("[WiFi] Waiting... ({}s)".format(20 - timeout))
 
     if wlan.isconnected():
-        print("[WiFi] Connected!")
-        print("[WiFi] IP:", wlan.ifconfig()[0])
+        print("[WiFi] Connected! IP:", wlan.ifconfig()[0])
     else:
         print("[WiFi] Connection failed!")
 

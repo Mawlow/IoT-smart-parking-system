@@ -1,77 +1,68 @@
 """
-test_sensors_servos.py — Bench test for HC-SR04 + SG90 (MicroPython / ESP32)
+test_sensors_servos.py — Bench test (MicroPython / ESP32)
 
-Run in Thonny: open this file on the ESP32 and press Run (F5), or save as
-main.py temporarily while testing (keep a backup of real main.py).
+Run in Thonny on the target board, set BOARD, then Run (F5). No Wi‑Fi or Flask.
 
-Set UNIT below to match which board you are testing (1 or 2).
-Pins must match hardware/esp32_unit1/main.py and esp32_unit2/main.py.
+- 'A', 'B', 'C': slot reeds + exit HC-SR04 + 2 gate servos
+- 'STREET': slot reeds + 4 slot servos (no exit ultrasonic)
 """
 
 import machine
 import time
 
-# ─── Which ESP32 board is this? ───────────────────────────────────────────
-UNIT = 1  # 1 = Building A+B  |  2 = Building C + Street
+BOARD = "A"
 
-# ─── Test timing ──────────────────────────────────────────────────────────
-SENSOR_SAMPLES = 5       # readings per sensor
+REED_ACTIVE_LOW = True
+SAMPLES_PER_REED = 6
+REED_SAMPLE_MS = 200
+SENSOR_SAMPLES = 5
 SAMPLE_DELAY_MS = 400
-SERVO_OPEN_MS = 2000       # hold at "open" angle
-SERVO_CLOSE_MS = 1000    # hold at "close" angle
-PAUSE_BETWEEN_ITEMS_S = 1.5
-
-# Same logic as main firmware (ignore 0 / noise)
-MIN_VALID_DISTANCE = 2  # cm
 TIMEOUT_US = 30000
+MIN_VALID_DISTANCE = 2
+SERVO_OPEN_MS = 2000
+SERVO_CLOSE_MS = 1000
+PAUSE_BETWEEN_ITEMS_S = 1.2
 
 
-# ─── Pin maps (keep in sync with main.py) ─────────────────────────────────
-def _pins_unit1():
+def _pins_building():
     return {
-        "sensors": [
-            ("BLDG_A Slot 1", 2, 36),
-            ("BLDG_A Slot 2", 5, 17),
-            ("BLDG_A Slot 3", 16, 19),
-            ("BLDG_A Slot 4", 18, 12),
-            ("BLDG_A Exit", 23, 34),
-            ("BLDG_B Slot 1", 13, 27),
-            ("BLDG_B Slot 2", 14, 25),
-            ("BLDG_B Slot 3", 15, 32),
-            ("BLDG_B Slot 4", 26, 35),
-            ("BLDG_B Exit", 33, 39),
+        "reeds": [
+            ("Slot 1", 32),
+            ("Slot 2", 33),
+            ("Slot 3", 27),
+            ("Slot 4", 14),
         ],
+        "exit_ultrasonic": ("Exit HC-SR04", 23, 34),
         "servos": [
-            ("BLDG_A Entrance", 21),
-            ("BLDG_A Exit", 22),
-            ("BLDG_B Entrance", 4),
-            ("BLDG_B Exit", 0),
+            ("Entrance gate", 21),
+            ("Exit gate", 22),
         ],
     }
 
 
-def _pins_unit2():
+def _pins_street():
     return {
-        "sensors": [
-            ("BLDG_C Slot 1", 2, 36),
-            ("BLDG_C Slot 2", 5, 39),
-            ("BLDG_C Slot 3", 16, 19),
-            ("BLDG_C Slot 4", 18, 12),
-            ("BLDG_C Exit", 23, 34),
-            ("STREET Slot 1", 13, 27),
-            ("STREET Slot 2", 14, 25),
-            ("STREET Slot 3", 15, 32),
-            ("STREET Slot 4", 26, 35),
+        "reeds": [
+            ("Slot 1", 32),
+            ("Slot 2", 33),
+            ("Slot 3", 27),
+            ("Slot 4", 14),
         ],
         "servos": [
-            ("BLDG_C Entrance", 33),
-            ("BLDG_C Exit", 0),
-            ("STREET Slot 1", 4),
-            ("STREET Slot 2", 17),
-            ("STREET Slot 3", 21),
-            ("STREET Slot 4", 22),
+            ("Street slot 1 barrier", 21),
+            ("Street slot 2 barrier", 22),
+            ("Street slot 3 barrier", 17),
+            ("Street slot 4 barrier", 16),
         ],
     }
+
+
+def reed_active(pin_num):
+    p = machine.Pin(pin_num, machine.Pin.IN, machine.Pin.PULL_UP)
+    a = p.value() == 0 if REED_ACTIVE_LOW else p.value() == 1
+    time.sleep_ms(15)
+    b = p.value() == 0 if REED_ACTIVE_LOW else p.value() == 1
+    return a == b and a
 
 
 def measure_cm(trig_pin, echo_pin):
@@ -93,6 +84,43 @@ def measure_cm(trig_pin, echo_pin):
             return 999.0
     elapsed = time.ticks_diff(time.ticks_us(), start)
     return round((elapsed * 0.0343) / 2, 1)
+
+
+def classify_distance(cm):
+    if cm >= 900:
+        return "TIMEOUT / no echo"
+    if cm < MIN_VALID_DISTANCE:
+        return "noise / too close"
+    if cm < 400:
+        return "object in range"
+    return "far / empty"
+
+
+def test_reeds(reed_list):
+    print("\n" + "=" * 50)
+    print("REED SWITCHES (AB224)")
+    print("=" * 50)
+    total = len(reed_list)
+    for idx, (name, pin) in enumerate(reed_list, start=1):
+        print("\n[{:02d}/{}] {}  GPIO={}".format(idx, total, name, pin))
+        for s in range(SAMPLES_PER_REED):
+            on = reed_active(pin)
+            print("  sample {}: {}".format(s + 1, "CLOSED / active" if on else "open"))
+            time.sleep_ms(REED_SAMPLE_MS)
+        print("  --- next in {}s ---".format(PAUSE_BETWEEN_ITEMS_S))
+        time.sleep(PAUSE_BETWEEN_ITEMS_S)
+
+
+def test_exit_ultrasonic(name, trig_pin, echo_pin):
+    print("\n" + "=" * 50)
+    print("EXIT HC-SR04  TRIG={}  ECHO={}".format(trig_pin, echo_pin))
+    print("=" * 50)
+    print("Move hand / board in front of sensor.\n")
+    for s in range(SENSOR_SAMPLES):
+        d = measure_cm(trig_pin, echo_pin)
+        note = classify_distance(d)
+        print("  sample {}: {:>6} cm  ({})".format(s + 1, d, note))
+        time.sleep_ms(SAMPLE_DELAY_MS)
 
 
 class ServoTest:
@@ -120,69 +148,50 @@ class ServoTest:
             pass
 
 
-def classify_distance(cm):
-    if cm >= 900:
-        return "TIMEOUT / no echo"
-    if cm < MIN_VALID_DISTANCE:
-        return "noise / too close / wiring?"
-    if cm < 400:
-        return "object in range"
-    return "far / empty"
-
-
-def test_sensors(sensor_list):
-    print("\n" + "=" * 50)
-    print("ULTRASONIC SENSORS (one by one)")
-    print("=" * 50)
-    total = len(sensor_list)
-    for idx, (name, t, e) in enumerate(sensor_list, start=1):
-        print("\n[{:02d}/{}] {}  TRIG={} ECHO={}".format(idx, total, name, t, e))
-        for s in range(SENSOR_SAMPLES):
-            d = measure_cm(t, e)
-            note = classify_distance(d)
-            print("  sample {}: {:>6} cm  ({})".format(s + 1, d, note))
-            time.sleep_ms(SAMPLE_DELAY_MS)
-        print("  --- next sensor in {}s ---".format(PAUSE_BETWEEN_ITEMS_S))
-        time.sleep(PAUSE_BETWEEN_ITEMS_S)
-
-
 def test_servos(servo_list):
     print("\n" + "=" * 50)
-    print("SERVOS (one by one: close -> open -> close)")
+    print("SERVOS (close -> open -> close)")
     print("=" * 50)
     total = len(servo_list)
     for idx, (name, pin) in enumerate(servo_list, start=1):
         print("\n[{:02d}/{}] {}  GPIO={}".format(idx, total, name, pin))
         s = ServoTest(pin)
         try:
-            print("  -> CLOSE (0 deg)")
+            print("  -> close")
             s.angle(0)
             time.sleep_ms(SERVO_CLOSE_MS)
-            print("  -> OPEN (90 deg)")
+            print("  -> open")
             s.angle(90)
             time.sleep_ms(SERVO_OPEN_MS)
-            print("  -> CLOSE (0 deg)")
+            print("  -> close")
             s.angle(0)
             time.sleep_ms(SERVO_CLOSE_MS)
         finally:
             s.deinit()
-        print("  PWM released on GPIO {}".format(pin))
-        print("  --- next servo in {}s ---".format(PAUSE_BETWEEN_ITEMS_S))
+        print("  PWM released")
         time.sleep(PAUSE_BETWEEN_ITEMS_S)
 
 
 def main():
-    cfg = _pins_unit1() if UNIT == 1 else _pins_unit2()
-    sensors = cfg["sensors"]
-    servos = cfg["servos"]
+    b = BOARD.strip().upper()
+    if b == "STREET":
+        cfg = _pins_street()
+    elif b in ("A", "B", "C"):
+        cfg = _pins_building()
+    else:
+        print("Set BOARD to 'A', 'B', 'C', or 'STREET'")
+        return
 
     print("\n" + "#" * 50)
-    print("#  ESP32 HARDWARE TEST  |  UNIT = {}".format(UNIT))
-    print("#  Sensors: {}  |  Servos: {}".format(len(sensors), len(servos)))
+    print("#  HARDWARE TEST  |  BOARD = {}".format(b))
     print("#" * 50)
 
-    test_sensors(sensors)
-    test_servos(servos)
+    test_reeds(cfg["reeds"])
+    if "exit_ultrasonic" in cfg:
+        n, t, e = cfg["exit_ultrasonic"]
+        test_exit_ultrasonic(n, t, e)
+        time.sleep(PAUSE_BETWEEN_ITEMS_S)
+    test_servos(cfg["servos"])
 
     print("\n" + "=" * 50)
     print("ALL TESTS FINISHED")

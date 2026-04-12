@@ -14,14 +14,28 @@ _gate_lock = threading.Lock()
 
 
 def queue_gate_command(establishment_id, gate_type):
+    """Always use int keys so JSON/scanner ints match ESP32 poll pops."""
+    eid = int(establishment_id)
     with _gate_lock:
-        _gate_queue.setdefault(establishment_id, []).append({"gate": gate_type})
+        _gate_queue.setdefault(eid, []).append({"gate": gate_type})
 
 
 def pop_gate_commands(establishment_id):
+    eid = int(establishment_id)
     with _gate_lock:
-        cmds = _gate_queue.pop(establishment_id, [])
+        cmds = _gate_queue.pop(eid, [])
     return cmds
+
+
+def _json_bool(value):
+    """Coerce JSON / form values to bool (handles true/false, 1/0, \"true\")."""
+    if value is True or value is False:
+        return bool(value)
+    if isinstance(value, (int, float)):
+        return bool(int(value))
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return False
 
 
 def _safe_emit(event, data):
@@ -37,7 +51,7 @@ def _safe_emit(event, data):
 @api_bp.route("/slot/update", methods=["POST"])
 def update_slot():
     """
-    ESP32 sends sensor readings to update slot status.
+    ESP32 posts slot occupancy (AB224 reed on each slot; same JSON shape as legacy ultrasonic).
     Expected JSON: { "sensor_id": "BLDG_A_SENS_1", "vehicle_detected": true }
     """
     data = request.get_json()
@@ -45,7 +59,7 @@ def update_slot():
         return jsonify({"error": "No data provided"}), 400
 
     sensor_id = data.get("sensor_id")
-    vehicle_detected = data.get("vehicle_detected", False)
+    vehicle_detected = _json_bool(data.get("vehicle_detected", False))
 
     if not sensor_id:
         return jsonify({"error": "sensor_id is required"}), 400
@@ -62,12 +76,27 @@ def update_slot():
 
     ParkingSlot.update_vehicle_detected(slot["id"], vehicle_detected)
 
-    new_status = slot["status"]
-    if vehicle_detected and slot["status"] == "reserved":
+    cur.execute("SELECT status FROM parking_slots WHERE id = %s", (slot["id"],))
+    status_row = cur.fetchone()
+    current_status = status_row["status"] if status_row else slot["status"]
+
+    new_status = current_status
+    if vehicle_detected and current_status == "reserved":
         ParkingSlot.update_status(slot["id"], "occupied")
         new_status = "occupied"
         SystemLog.add("info", "sensor", f"Vehicle parked at slot {sensor_id}, status -> occupied")
-    elif not vehicle_detected and slot["status"] == "occupied":
+    elif vehicle_detected and current_status == "available":
+        # Rare: slot row not yet "reserved" but an active reservation exists (timing / manual DB edit)
+        cur.execute(
+            "SELECT COUNT(*) AS cnt FROM reservations WHERE slot_id = %s AND status = 'active'",
+            (slot["id"],),
+        )
+        cnt_row = cur.fetchone()
+        if cnt_row and int(cnt_row.get("cnt", 0) or 0) > 0:
+            ParkingSlot.update_status(slot["id"], "occupied")
+            new_status = "occupied"
+            SystemLog.add("info", "sensor", f"Slot {sensor_id} -> occupied (active reservation on slot)")
+    elif not vehicle_detected and current_status == "occupied":
         SystemLog.add(
             "info",
             "sensor",
@@ -165,7 +194,9 @@ def verify_qr():
             "message": f"Reservation is {reservation['status']}",
         }), 400
 
-    if establishment_id and reservation["establishment_id"] != establishment_id:
+    if establishment_id is not None and establishment_id != "" and int(reservation["establishment_id"]) != int(
+        establishment_id
+    ):
         GateEvent.log(
             establishment_id, "entrance", "scan_fail",
             reservation_id=reservation["id"],
@@ -309,8 +340,8 @@ def verify_qr():
 @api_bp.route("/gate/exit", methods=["POST"])
 def exit_gate():
     """
-    ESP32 exit sensor detects a vehicle leaving.
-    Expected JSON: { "establishment_id": 1 }
+    Building ESP32: HC-SR04 exit lane saw a vehicle; open exit gate / billing side effects.
+    Expected JSON: { "establishment_id": 1 } (establishment id, not device id)
     """
     data = request.get_json()
     if not data:
@@ -320,8 +351,8 @@ def exit_gate():
     if not establishment_id:
         return jsonify({"error": "establishment_id is required"}), 400
 
-    GateEvent.log(establishment_id, "exit", "open", details="Vehicle detected at exit")
-    SystemLog.add("info", "exit_gate", f"Exit gate opened at establishment {establishment_id}")
+    GateEvent.log(establishment_id, "exit", "open", details="Vehicle detected at exit (HC-SR04)")
+    SystemLog.add("info", "exit_gate", f"Exit gate opened at establishment {establishment_id} (ultrasonic)")
 
     _safe_emit("gate_event", {
         "type": "exit_open",
@@ -387,8 +418,8 @@ def get_establishments():
 @api_bp.route("/device/heartbeat", methods=["POST"])
 def device_heartbeat():
     """
-    ESP32 sends periodic heartbeat to indicate it is online.
-    Expected JSON: { "device_id": 1 }
+    ESP32 sends periodic heartbeat (also sent implicitly on hardware command polls).
+    Expected JSON: { "device_id": 1 } … { "device_id": 4 } matching `devices.id`.
     """
     data = request.get_json()
     if not data:
@@ -441,9 +472,9 @@ def get_scanner_config():
 @api_bp.route("/hardware/commands/<int:device_id>", methods=["GET"])
 def get_hardware_commands(device_id):
     """
-    ESP32 polls this endpoint for pending commands.
-    The device_id is the numeric ID from the devices table.
-    Returns commands for ALL establishments managed by this device.
+    ESP32 polls for gate/slot servo commands.
+    ``device_id`` is ``devices.id`` (1–4: one board per establishment in the default seed).
+    Returns slot servo actions per establishment plus any queued entrance gate opens.
     """
     device = Device.get_by_id(device_id)
     if not device:
